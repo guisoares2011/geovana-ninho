@@ -10,7 +10,7 @@ import { GraficoRespostasSemana } from '../components/charts/GraficosRecharts.ts
 export default function Inicio() {
   const { sessao } = useAuth();
   const consulta = useConsulta('resultadosInicio');
-  const nome = (sessao?.user.user_metadata as { nome?: string } | undefined)?.nome ?? 'Geovana';
+  const nome = sessao?.nome ?? 'Geovana';
   const mes = mesAno();
 
   return (

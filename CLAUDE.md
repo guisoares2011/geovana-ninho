@@ -4,7 +4,7 @@ Leia `README.md` e a spec do assunto em `docs/specs/` antes de mudar qualquer co
 
 ## Regras que não se negociam
 
-1. **Front sem regra.** O React só desenha telas e chama o backend em `/api` (Vercel Function, código em `packages/server`). Nada de `supabase.from()`, `rpc()` ou cálculo de métrica no navegador. O client do Supabase no front serve apenas para login.
+1. **Front sem regra.** O React só desenha telas e chama o backend em `/api` (Vercel Function, código em `packages/server`). Nada de `supabase.from()`, `rpc()` ou cálculo de métrica no navegador. O front não usa o client do Supabase: o login também passa pelo backend (`/api/sessao`), com a sessão em cookie httpOnly.
 2. **Mínimo de 5 respostas.** Toda agregação passa pelas funções SQL do schema `ninho`, que devolvem `suprimido: true` quando n < 5. Nunca recalcular agregados em TypeScript para "contornar" a supressão.
 3. **Anonimato.** Não gravar nome, e-mail, telefone, IP, user agent nem geolocalização de quem responde. O identificador do aparelho só é gravado como HMAC.
 4. **Formulário publicado é imutável.** Mudança cria nova versão.

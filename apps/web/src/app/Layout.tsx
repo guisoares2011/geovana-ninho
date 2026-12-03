@@ -65,8 +65,8 @@ export function Layout({ children }: { children: ReactNode }) {
     });
   }
 
-  const email = sessao?.user.email;
-  const nome = (sessao?.user.user_metadata as { nome?: string } | undefined)?.nome;
+  const email = sessao?.email ?? undefined;
+  const nome = sessao?.nome;
 
   return (
     <div className="layout" data-recolhido={recolhido} data-menu-aberto={menuAberto}>

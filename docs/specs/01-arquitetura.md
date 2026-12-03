@@ -41,7 +41,8 @@ ninho/
 │   └── server/                  # backend (Hono)
 │       ├── src/index.ts         # roteador: /api/mcp, /api/publico, /api
 │       ├── src/comum/           # conexão ninho_api, auth, erros, validação, ambiente
-│       ├── src/painel/          # painel (JWT da Geovana)
+│       ├── src/conta/           # login, saída e consentimento OAuth (cookie de sessão)
+│       ├── src/painel/          # painel (cookie de sessão da Geovana)
 │       ├── src/publico/         # formulário público (sem login)
 │       ├── src/mcp/             # servidor MCP (token OAuth)
 │       └── src/local.ts         # servidor local (`npm run dev:api`)
@@ -58,11 +59,11 @@ ninho/
 
 ## Regras de implementação
 
-- O front importa `@supabase/supabase-js` só para login e para obter o JWT. Todas as outras chamadas vão para `/api/...` na mesma origem, com `Authorization: Bearer <jwt>`.
+- O front não importa nada do Supabase (o ESLint barra `@supabase/*` em `apps/web/src`). Login, saída, "quem sou eu" e o consentimento OAuth são rotas do backend (`/api/sessao`, `/api/oauth`), como no Sabiá. O backend fala com o Supabase Auth por `@supabase/ssr` e guarda a sessão em cookies httpOnly, `SameSite=Lax`, `Secure` em https. O navegador manda o cookie sozinho em toda chamada a `/api/...`, na mesma origem; o JavaScript do front nunca vê token (decisão de 03/12/2026).
 - O backend acessa o banco por conexão Postgres (`NINHO_DB_URL`, com `postgres.js`) usando o papel `ninho_api`, pelo pooler do Supabase em modo transação. O papel só alcança o schema `ninho` e só as operações que o backend faz (spec 02, "RLS e permissões"). PostgREST não alcança o schema, que fica fora da API REST (decisões de 20/11/2026 e 03/12/2026).
 - Toda rota valida entrada e saída com os schemas de `packages/shared`.
 - Erros nunca devolvem mensagem do banco; o formato é `{ "erro": { "codigo": "...", "mensagem": "..." } }` (ver spec 03).
-- O painel confere o JWT e o `owner_id` em cada consulta (a Geovana é a única usuária hoje, mas o dado já nasce com dono).
+- O painel valida a sessão do cookie no Supabase Auth (`auth.getUser`, renovando o token vencido) e confere o `owner_id` em cada consulta (a Geovana é a única usuária hoje, mas o dado já nasce com dono).
 - O MCP segue o padrão do MCP do Sabiá: fica em `/api/mcp`, usa OAuth 2.1 do Supabase Auth, valida o JWT por `auth.getUser` e tira o dono do token (spec 07).
 - O código do backend importa com extensão `.js` (o TypeScript resolve para `.ts`): a Vercel compila arquivo por arquivo para ESM, e o Node exige a extensão. `packages/server` chega em `packages/shared` por caminho relativo pelo mesmo motivo.
 
@@ -84,10 +85,9 @@ Variáveis:
 
 | Nome | Onde | Uso |
 | --- | --- | --- |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | web | Login |
 | `VITE_MCP_URL` | web (opcional) | Endereço do conector mostrado em Configurações (padrão `<origem>/api/mcp`) |
 | `NINHO_DB_URL` | backend | Conexão Postgres com o papel `ninho_api` (produção: pooler em modo transação, porta 6543) |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | backend (opcional na Vercel) | Validar JWT no Supabase Auth; se faltarem, valem as `VITE_SUPABASE_*` |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | backend | Login do painel (cookie de sessão) e validação do token OAuth do MCP. Só no servidor: na Vercel, sem prefixo `VITE_` |
 | `NINHO_PUBLIC_URL` | backend | Montar links das coletas (`https://ninho.geovanagrassmann.com.br/r/<token>`) e o endereço do MCP |
 | `NINHO_IP_SALT` | backend | Hash efêmero de IP só para limite de envios (spec 05) |
 | `NINHO_MCP_URL`, `NINHO_AUTH_URL` | backend (opcional) | URL pública do MCP e do Auth no metadata OAuth; padrão a partir de `NINHO_PUBLIC_URL` e `SUPABASE_URL` |

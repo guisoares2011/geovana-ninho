@@ -1,37 +1,17 @@
 /**
- * Login da Geovana. O supabase-js serve só para entrar, sair e obter o JWT (CLAUDE.md, regra 1).
+ * Sessão da Geovana. O login acontece no backend (`/api/sessao`), que guarda a sessão num cookie httpOnly;
+ * o front não usa o client do Supabase nem vê token (CLAUDE.md, regra 1; decisão de 03/12/2026).
  */
-import { createClient, type Session } from '@supabase/supabase-js';
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { definirProvedorDeToken } from './api.ts';
+import { caminhoSeguro, type Usuaria } from '@ninho/shared';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ErroApi, chamarApi, definirAoNaoAutenticado } from './api.ts';
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-
-const supabase = createClient(url ?? 'http://localhost:54321', anon ?? 'sem-chave', {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
-});
-
-/** Consentimento OAuth 2.1 do Supabase Auth, usado quando o Claude conecta ao MCP do Ninho. */
-export const oauth = {
-  obterDetalhes: (id: string) => supabase.auth.oauth.getAuthorizationDetails(id),
-  aprovar: (id: string) => supabase.auth.oauth.approveAuthorization(id, { skipBrowserRedirect: true }),
-  recusar: (id: string) => supabase.auth.oauth.denyAuthorization(id, { skipBrowserRedirect: true }),
-};
-
-definirProvedorDeToken(
-  async () => {
-    const { data } = await supabase.auth.getSession();
-    return data.session?.access_token ?? null;
-  },
-  () => {
-    void supabase.auth.signOut({ scope: 'local' });
-  },
-);
+export { caminhoSeguro };
 
 type EstadoAuth = {
   carregando: boolean;
-  sessao: Session | null;
+  sessao: Usuaria | null;
+  /** Devolve a mensagem de erro, ou null quando entrou. */
   entrarComSenha: (email: string, senha: string) => Promise<string | null>;
   enviarLinkMagico: (email: string, proximo?: string) => Promise<string | null>;
   sair: () => Promise<void>;
@@ -39,50 +19,58 @@ type EstadoAuth = {
 
 const ContextoAuth = createContext<EstadoAuth | null>(null);
 
-function traduzir(mensagem: string): string {
-  if (/invalid login credentials/i.test(mensagem)) return 'E-mail ou senha não conferem.';
-  if (/email not confirmed/i.test(mensagem)) return 'Confirme o e-mail antes de entrar.';
-  if (/rate limit|too many/i.test(mensagem)) return 'Muitas tentativas. Espere alguns minutos.';
-  if (/signups not allowed|user not found/i.test(mensagem)) return 'Este e-mail não tem acesso ao Ninho.';
+function mensagem(e: unknown): string {
+  if (e instanceof ErroApi && e.codigo !== 'erro_interno') return e.mensagem;
   return 'Não foi possível entrar agora. Tente de novo.';
 }
 
 export function ProvedorAuth({ children }: { children: ReactNode }) {
-  const [sessao, setSessao] = useState<Session | null>(null);
+  const [sessao, setSessao] = useState<Usuaria | null>(null);
   const [carregando, setCarregando] = useState(true);
 
-  useEffect(() => {
-    let ativo = true;
-    void supabase.auth.getSession().then(({ data }) => {
-      if (!ativo) return;
-      setSessao(data.session);
+  const carregar = useCallback(async () => {
+    try {
+      const { usuaria } = await chamarApi('sessao');
+      setSessao(usuaria);
+    } catch {
+      setSessao(null);
+    } finally {
       setCarregando(false);
-    });
-    const { data } = supabase.auth.onAuthStateChange((_evento, nova) => setSessao(nova));
-    return () => {
-      ativo = false;
-      data.subscription.unsubscribe();
-    };
+    }
   }, []);
+
+  useEffect(() => {
+    definirAoNaoAutenticado(() => setSessao(null));
+    void carregar();
+  }, [carregar]);
 
   const valor = useMemo<EstadoAuth>(
     () => ({
       carregando,
       sessao,
       async entrarComSenha(email, senha) {
-        const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
-        return error ? traduzir(error.message) : null;
+        try {
+          const { usuaria } = await chamarApi('entrar', { corpo: { email, senha } });
+          setSessao(usuaria);
+          return null;
+        } catch (e) {
+          return mensagem(e);
+        }
       },
       async enviarLinkMagico(email, proximo) {
-        const destino = proximo && caminhoSeguro(proximo) ? `${window.location.origin}${proximo}` : window.location.origin;
-        const { error } = await supabase.auth.signInWithOtp({
-          email,
-          options: { shouldCreateUser: false, emailRedirectTo: destino },
-        });
-        return error ? traduzir(error.message) : null;
+        try {
+          await chamarApi('pedirLink', { corpo: { email, ...(caminhoSeguro(proximo) ? { proximo } : {}) } });
+          return null;
+        } catch (e) {
+          return mensagem(e);
+        }
       },
       async sair() {
-        await supabase.auth.signOut();
+        try {
+          await chamarApi('sair');
+        } finally {
+          setSessao(null);
+        }
       },
     }),
     [carregando, sessao],
@@ -97,15 +85,10 @@ export function useAuth(): EstadoAuth {
   return ctx;
 }
 
-export function iniciais(email: string | undefined, nome?: string): string {
+export function iniciais(email: string | null | undefined, nome?: string | null): string {
   const base = (nome ?? email ?? '').trim();
   if (!base) return 'N';
   const partes = base.split(/[\s@._-]+/).filter(Boolean);
   const letras = partes.length >= 2 ? `${partes[0]![0]}${partes[1]![0]}` : base.slice(0, 2);
   return letras.toUpperCase();
-}
-
-/** Só aceita caminhos internos (`/algo`), nunca `//outro-site` nem URLs absolutas. */
-export function caminhoSeguro(caminho: string | null | undefined): caminho is string {
-  return typeof caminho === 'string' && caminho.startsWith('/') && !caminho.startsWith('//') && !caminho.includes('\\');
 }

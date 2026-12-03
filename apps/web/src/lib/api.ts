@@ -2,8 +2,8 @@
  * Cliente HTTP tipado do backend do Ninho: painel em `/api` e formulário público em `/api/publico`,
  * na mesma origem do front (Vercel Function; localmente, o proxy do Vite).
  *
- * Este módulo não importa supabase-js: o login registra o provedor de JWT com `definirProvedorDeToken`.
- * Assim a página pública (que usa só `chamarPublica`) não carrega a biblioteca de login.
+ * A sessão é um cookie httpOnly que o navegador manda sozinho (mesma origem); o front nunca vê token
+ * nem fala com o Supabase (decisão de 03/12/2026).
  */
 import {
   CodigoErro,
@@ -35,13 +35,11 @@ export class ErroApi extends Error {
   }
 }
 
-type ProvedorDeToken = () => Promise<string | null>;
-let provedorDeToken: ProvedorDeToken = async () => null;
 let aoNaoAutenticado: () => void = () => undefined;
 
-export function definirProvedorDeToken(fn: ProvedorDeToken, aoExpirar?: () => void): void {
-  provedorDeToken = fn;
-  if (aoExpirar) aoNaoAutenticado = aoExpirar;
+/** O provedor de sessão registra o que fazer quando o backend responde 401 (sessão vencida ou encerrada). */
+export function definirAoNaoAutenticado(fn: () => void): void {
+  aoNaoAutenticado = fn;
 }
 
 type Query = Record<string, string | number | boolean | null | undefined>;
@@ -98,41 +96,38 @@ async function interpretar<R extends Rota>(rota: R, resposta: Response): Promise
   return lido.data as RespostaDe<R>;
 }
 
-/** Chama uma rota da `api` (painel), com o JWT da sessão. */
+/** Chama uma rota do painel, da sessão ou do consentimento OAuth em `/api`, com o cookie de sessão. */
 export async function chamarApi<N extends NomeRotaApi>(
   nome: N,
   opcoes: OpcoesChamada<(typeof ROTAS_API)[N]> = {},
 ): Promise<RespostaDe<(typeof ROTAS_API)[N]>> {
   const rota = ROTAS_API[nome] as (typeof ROTAS_API)[N];
-  const token = await provedorDeToken();
-  if (!token) {
-    aoNaoAutenticado();
-    throw new ErroApi('nao_autenticado', 401, 'Entre para continuar.');
-  }
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  const headers: Record<string, string> = {};
   if (opcoes.corpo !== undefined) headers['Content-Type'] = 'application/json';
   const resposta = await executar(montarUrl('api', montarCaminho(rota.caminho, opcoes.params), opcoes.query), {
     method: rota.metodo,
     headers,
     body: opcoes.corpo !== undefined ? JSON.stringify(opcoes.corpo) : undefined,
     signal: opcoes.sinal,
+    credentials: 'same-origin',
   });
   if (!resposta.ok) {
     const erro = await lerErro(resposta);
-    if (erro.codigo === 'nao_autenticado') aoNaoAutenticado();
+    if (erro.codigo === 'nao_autenticado' && nome !== 'entrar') aoNaoAutenticado();
     throw erro;
   }
   return interpretar(rota, resposta);
 }
 
-/** Baixa o QR code de uma coleta (imagem) com o JWT da sessão. */
+/** Baixa o QR code de uma coleta (imagem) com o cookie de sessão. */
 export async function baixarQr(coletaId: string, formato: 'png' | 'svg', tamanho = 512): Promise<Blob> {
-  const token = await provedorDeToken();
-  if (!token) throw new ErroApi('nao_autenticado', 401, 'Entre para continuar.');
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   const caminho = montarCaminho(ROTAS_API.qrColeta.caminho, { id: coletaId });
-  const resposta = await executar(montarUrl('api', caminho, { formato, tamanho }), { headers });
-  if (!resposta.ok) throw await lerErro(resposta);
+  const resposta = await executar(montarUrl('api', caminho, { formato, tamanho }), { credentials: 'same-origin' });
+  if (!resposta.ok) {
+    const erro = await lerErro(resposta);
+    if (erro.codigo === 'nao_autenticado') aoNaoAutenticado();
+    throw erro;
+  }
   return resposta.blob();
 }
 

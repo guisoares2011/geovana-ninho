@@ -20,9 +20,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-        env:
-          VITE_SUPABASE_URL: https://exemplo.supabase.co
-          VITE_SUPABASE_ANON_KEY: chave-de-build
       - name: Playwright (fluxo público, 390 px)
         run: npx playwright install --with-deps chromium && npm run test:e2e -w @ninho/web
 

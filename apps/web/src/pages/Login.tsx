@@ -12,7 +12,9 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [modo, setModo] = useState<'senha' | 'link'>('senha');
-  const [erro, setErro] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(() =>
+    busca.get('erro') === 'link' ? 'Esse link de acesso expirou ou já foi usado. Peça outro ou entre com a senha.' : null,
+  );
   const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 

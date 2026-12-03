@@ -17,7 +17,7 @@ O Ninho tem o mesmo visual do Sabiá, com as cores, fontes e linguagem do design
 | Coleta › Métricas | `/metricas` | Catálogo |
 | Configurações | `/configuracoes` | Conectar o Claude (endereço do conector, passos e como revogar), consentimento padrão, mínimo de respostas, retenção |
 | Pública | `/r/:token` | Abertura, perguntas, obrigado |
-| Login | `/entrar` | E-mail e senha ou link mágico; aceita `?next=` |
+| Login | `/entrar` | E-mail e senha ou link mágico (pelo backend, spec 03); aceita `?next=`; `?erro=link` avisa que o link venceu ou já foi usado |
 | OAuth | `/oauth/consent` | Permitir ou recusar o acesso do Claude ao MCP (spec 07); exige sessão |
 
 O programa não tem página própria: aparece como seletor no cabeçalho da empresa. Na aba Resultados, o seletor começa em "Todos os programas" (panorama da empresa); escolher um programa abre o panorama dele. O detalhe de uma ação fica só na página da ação. Na aba Ações, o seletor sempre mostra um programa (o ativo, por padrão).

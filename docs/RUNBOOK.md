@@ -8,16 +8,16 @@ Pré-requisitos: Node 24 (`.nvmrc`), Docker e [Supabase CLI](https://supabase.co
 
 ```bash
 npm install
-supabase start -x studio,imgproxy,realtime,logflare,vector,supavisor,mailpit,edge-runtime
+supabase start -x studio,imgproxy,realtime,logflare,vector,supavisor,edge-runtime
 cp packages/server/.env.example packages/server/.env   # cole a ANON_KEY de `supabase status`; NINHO_IP_SALT: openssl rand -hex 32
-cp apps/web/.env.example apps/web/.env.local           # cole a mesma ANON_KEY
 npm run dev:api                                        # backend em http://localhost:8787 (outro terminal)
 npm run dev                                            # http://localhost:5173 (o Vite repassa /api para o backend)
 ```
 
 - `supabase start` aplica as migrações, o `seed.sql` (catálogo e modelos) e o `seed.dev.sql` (dados **fictícios** da Hexagon e da fuse, e a senha local do papel `ninho_api`).
 - O backend local conecta como `ninho_api`, igual à produção: erro de permissão aparece já no desenvolvimento.
-- Login local: `geovana@ninho.local` / `ninho-dev-123`.
+- Login local: `geovana@ninho.local` / `ninho-dev-123`. O e-mail do link mágico cai no Mailpit (`http://127.0.0.1:54324`).
+- O front não precisa de `.env` com chave do Supabase: o login passa pelo backend (`/api/sessao`).
 - `supabase db reset` recria o banco do zero.
 
 ### Testes
@@ -27,7 +27,7 @@ npm run dev                                            # http://localhost:5173 (
 | `npm run lint` · `npm run typecheck` · `npm test` | ESLint, TypeScript e Vitest (contratos, backend e front) |
 | `npm run test:e2e -w @ninho/web` | Playwright do fluxo público em 390 px (API mockada) |
 | `supabase test db` | pgTAP: permissões (inclusive do `ninho_api`), travas, página pública, leituras com n = 4, 5 e 6 |
-| `NINHO_INTEGRACAO=1 NINHO_TESTE_ANON=<anon key> npm test -w @ninho/server` | Inclui a integração do limite de envios (precisa do Supabase local e do `npm run dev:api` no ar) |
+| `NINHO_INTEGRACAO=1 npm test -w @ninho/server` | Inclui a integração do limite de envios (precisa do Supabase local e do `npm run dev:api` no ar) |
 
 ## 2. Publicar o banco
 
@@ -71,19 +71,22 @@ Um projeto na Vercel publica a SPA e a Vercel Function `apps/web/api` (que atend
 
 | Variável | Valor |
 | --- | --- |
-| `VITE_SUPABASE_URL` | `https://<ref>.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | chave publishable/anon do projeto |
+| `SUPABASE_URL` | `https://<ref>.supabase.co` |
+| `SUPABASE_ANON_KEY` | chave publishable/anon do projeto (pode ficar como sensível) |
 | `NINHO_DB_URL` (sensível) | Supabase › Connect › Transaction pooler (porta 6543), com usuário `ninho_api.<ref>` e a senha do §2. Ex.: `postgresql://ninho_api.<ref>:<senha>@aws-0-sa-east-1.pooler.supabase.com:6543/postgres` |
 | `NINHO_IP_SALT` (sensível) | `openssl rand -hex 32` |
 | `NINHO_PUBLIC_URL` | `https://ninho.geovanagrassmann.com.br` (no Preview, a URL do preview, se quiser testar links e MCP lá) |
 
 - **Não** configure a service role key nem a senha do `postgres` na Vercel.
+- Nenhuma variável do Ninho leva o prefixo `VITE_SUPABASE_`: o front não fala com o Supabase. Se sobrar `VITE_SUPABASE_URL` ou `VITE_SUPABASE_ANON_KEY` de um deploy antigo, apague.
 - Domínio `ninho.geovanagrassmann.com.br` em Settings › Domains.
-- Authentication › URL Configuration no Supabase: acrescente `https://ninho.geovanagrassmann.com.br/**` às Redirect URLs (link mágico e volta para `/oauth/consent`).
+- Authentication › URL Configuration no Supabase: acrescente `https://ninho.geovanagrassmann.com.br/**` às Redirect URLs. Cobre o destino do link mágico (`/api/sessao/confirmar`); enquanto usar a URL `.vercel.app`, acrescente também `https://<projeto>.vercel.app/**`.
+- Authentication › Email Templates › Magic Link: o template é do projeto, compartilhado com o Sabiá. O link precisa usar `{{ .ConfirmationURL }}` (ou `{{ .RedirectTo }}` com `token_hash`), e não `{{ .SiteURL }}`; senão o link do Ninho abre o Sabiá.
 - Conferência depois do deploy:
   - `curl https://ninho.geovanagrassmann.com.br/api/publico/saude` → `{"ok":true}` (testa função e banco com o `ninho_api`)
   - `curl https://ninho.geovanagrassmann.com.br/.well-known/oauth-protected-resource/api/mcp` → `resource` igual a `https://ninho.geovanagrassmann.com.br/api/mcp`
   - `curl -i https://ninho.geovanagrassmann.com.br/api/empresas` → `401` com `{"erro":{"codigo":"nao_autenticado",...}}`
+  - `curl https://ninho.geovanagrassmann.com.br/api/sessao` → `{"usuaria":null}` (testa as variáveis do Supabase no servidor)
 
 ## 4. Conectar o Claude (MCP com OAuth, como o Sabiá)
 

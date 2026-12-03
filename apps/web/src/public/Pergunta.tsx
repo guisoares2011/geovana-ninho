@@ -1,6 +1,6 @@
 /**
  * Uma pergunta do formulário público. Usada na página `/r/:token` e na prévia do construtor.
- * Não importa nada do painel (Recharts, supabase-js) para o pacote público ficar leve.
+ * Não importa nada do painel (Recharts) para o pacote público ficar leve.
  */
 import { TAMANHO_MAX_TEXTO, type PerguntaPublica } from '@ninho/shared';
 

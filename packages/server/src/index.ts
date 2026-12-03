@@ -1,3 +1,4 @@
+import { criarApp as criarConta } from './conta/app.js';
 import { criarApp as criarMcp, ehRotaMcp } from './mcp/app.js';
 import { criarApp as criarPainel } from './painel/app.js';
 import { criarApp as criarPublico } from './publico/app.js';
@@ -8,11 +9,15 @@ import { criarApp as criarPublico } from './publico/app.js';
  *
  * - `/api/mcp` e `/.well-known/oauth-protected-resource/...`: MCP do Claude (OAuth, somente leitura)
  * - `/api/publico/...`: formulário público, sem login
- * - `/api/...`: painel da Geovana, com JWT
+ * - `/api/sessao/...` e `/api/oauth/...`: login, saída e consentimento OAuth (cookie de sessão)
+ * - `/api/...`: painel da Geovana, com o cookie de sessão
  */
 const mcp = criarMcp();
 const publico = criarPublico();
+const conta = criarConta();
 const painel = criarPainel();
+
+const comeca = (caminho: string, prefixo: string) => caminho === prefixo || caminho.startsWith(`${prefixo}/`);
 
 /** Parâmetro com o caminho original, posto pelos rewrites do apps/web/vercel.json. */
 export const PARAMETRO_ROTA = '__rota';
@@ -41,6 +46,7 @@ export function tratar(entrada: Request): Response | Promise<Response> {
   const requisicao = restaurarCaminho(entrada);
   const { pathname } = new URL(requisicao.url);
   if (ehRotaMcp(pathname)) return mcp.fetch(requisicao);
-  if (pathname === '/api/publico' || pathname.startsWith('/api/publico/')) return publico.fetch(requisicao);
+  if (comeca(pathname, '/api/publico')) return publico.fetch(requisicao);
+  if (comeca(pathname, '/api/sessao') || comeca(pathname, '/api/oauth')) return conta.fetch(requisicao);
   return painel.fetch(requisicao);
 }

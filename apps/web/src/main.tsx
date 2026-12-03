@@ -4,7 +4,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import './estilos.css';
 
 // A página pública e o painel ficam em pacotes separados: quem responde pelo celular
-// não baixa Recharts, supabase-js nem as telas do painel (spec 05: carregar em menos de 2 s em 4G).
+// não baixa Recharts nem as telas do painel (spec 05: carregar em menos de 2 s em 4G).
 const PaginaPublica = lazy(() => import('./public/PaginaPublica.tsx'));
 const Painel = lazy(() => import('./app/Painel.tsx'));
 

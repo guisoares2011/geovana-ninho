@@ -162,7 +162,7 @@ test('página pública não carrega Recharts nem supabase-js nem chama terceiros
   await expect(page.getByRole('heading', { name: 'Vivência Integração' })).toBeVisible();
   expect(externos).toEqual([]);
   expect(scripts.length).toBeGreaterThan(0);
-  // O pacote do painel (telas, Recharts e supabase-js) só é baixado depois do login.
+  // O pacote do painel (telas e Recharts) só é baixado depois do login; supabase-js nunca vai para o navegador.
   expect(scripts.filter((s) => /\/Painel-/.test(s.url))).toEqual([]);
   expect(scripts.some((s) => /recharts|supabase|GoTrueClient/i.test(s.texto))).toBe(false);
 });

@@ -15,7 +15,6 @@
     "@ninho/server": "*",
     "@ninho/shared": "*",
     "@radix-ui/react-select": "2.1.4",
-    "@supabase/supabase-js": "2.86.0",
     "@tanstack/react-query": "5.62.11",
     "react": "18.3.1",
     "react-dom": "18.3.1",

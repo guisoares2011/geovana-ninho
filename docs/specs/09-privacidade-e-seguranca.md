@@ -22,7 +22,10 @@ Uso dos dados em pesquisa só com termo específico na coleta e aprovação de c
 
 - Schema `ninho` fora da API REST; RLS ligado sem políticas; permissões revogadas de `anon` e `authenticated` (spec 02).
 - Nem a service role key nem a senha do `postgres` vão para a Vercel. O backend usa a connection string do papel `ninho_api` (`NINHO_DB_URL`, variável sensível na Vercel), que só alcança o schema `ninho` (spec 02). Nada disso vai para o front nem para o repositório.
-- JWT validado em toda rota da `api`; dono conferido em toda consulta.
+- Sessão do painel em cookies httpOnly, `SameSite=Lax` e `Secure` em https, gravados pelo backend. O JavaScript do front não lê token e não guarda nada de sessão no `localStorage` (decisão de 03/12/2026).
+- Sessão validada no Supabase Auth em toda rota da `api`; dono conferido em toda consulta.
+- CSRF: todo pedido que muda algo exige `Origin` igual à origem do Ninho, além do `SameSite=Lax`.
+- `SUPABASE_URL` e `SUPABASE_ANON_KEY` ficam só no servidor (sem prefixo `VITE_`); o pacote do front não contém nenhuma chave.
 - MCP: OAuth 2.1 do Supabase Auth (spec 07); o acesso é revogado removendo o conector no Claude ou o cliente OAuth no painel do Supabase. Com o registro dinâmico ligado, a Geovana só aprova a tela de consentimento logo depois de clicar em Conectar no Claude.
 - Tokens de coleta com 10 caracteres de alfabeto de 54 símbolos (≈ 57 bits): não dá para adivinhar links por força bruta, e o formulário público tem limite de envios.
 - Respostas de erro sem detalhe interno.

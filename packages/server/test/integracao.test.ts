@@ -1,33 +1,38 @@
 /**
  * Integração com o Supabase local (`supabase start`) e a API local (`npm run dev:api`).
- * Roda só com NINHO_INTEGRACAO=1: `NINHO_INTEGRACAO=1 NINHO_TESTE_ANON=<anon key> npm test -w @ninho/server`.
+ * Roda só com NINHO_INTEGRACAO=1: `NINHO_INTEGRACAO=1 npm test -w @ninho/server`.
  */
 import postgres from 'postgres';
 import { describe, expect, it } from 'vitest';
 
 const ATIVO = process.env.NINHO_INTEGRACAO === '1';
 const API = process.env.NINHO_TESTE_API ?? 'http://127.0.0.1:8787';
-const AUTH = process.env.NINHO_TESTE_AUTH ?? 'http://127.0.0.1:54321';
 const DB = process.env.NINHO_TESTE_DB ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 
+const ORIGEM = new URL(API).origin;
+
+/** Entra pelo backend (como o painel) e devolve o cabeçalho Cookie da sessão. */
 async function login(): Promise<string> {
-  const r = await fetch(`${AUTH}/auth/v1/token?grant_type=password`, {
+  const r = await fetch(`${API}/api/sessao/entrar`, {
     method: 'POST',
-    headers: { apikey: process.env.NINHO_TESTE_ANON ?? '', 'content-type': 'application/json' },
-    body: JSON.stringify({ email: 'geovana@ninho.local', password: 'ninho-dev-123' }),
+    headers: { origin: ORIGEM, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'geovana@ninho.local', senha: 'ninho-dev-123' }),
   });
-  return (await r.json()).access_token;
+  expect(r.status).toBe(200);
+  const cookies = r.headers.getSetCookie();
+  expect(cookies.every((c) => /HttpOnly/i.test(c) && /SameSite=Lax/i.test(c))).toBe(true);
+  return cookies.map((c) => c.split(';')[0]).join('; ');
 }
 
 describe.skipIf(!ATIVO)('integração com Supabase local', () => {
   it('limite de 20 envios por hora por coleta e IP, e nenhum IP gravado', { timeout: 60_000 }, async () => {
     const sql = postgres(DB, { max: 1 });
     try {
-      const jwt = await login();
+      const cookie = await login();
       const api = (caminho: string, init: RequestInit = {}) =>
         fetch(`${API}/api${caminho}`, {
           ...init,
-          headers: { authorization: `Bearer ${jwt}`, 'content-type': 'application/json', ...(init.headers ?? {}) },
+          headers: { cookie, origin: ORIGEM, 'content-type': 'application/json', ...(init.headers ?? {}) },
         }).then((r) => r.json());
 
       const modelos = await api('/formularios?modelo=true');

@@ -38,7 +38,7 @@ describe('roteamento e MCP no domínio do Ninho (padrão do Sabiá)', () => {
     expect(r.headers.get('www-authenticate')).toBe(`Bearer resource_metadata="${ORIGEM}/.well-known/oauth-protected-resource/api/mcp"`);
   });
 
-  it('painel sem token responde 401 no formato da spec 03; o público não pede login', async () => {
+  it('painel sem cookie de sessão responde 401 no formato da spec 03; o público não pede login', async () => {
     const painel = await tratar(new Request(`${ORIGEM}/api/empresas`));
     expect(painel.status).toBe(401);
     expect((await painel.json()).erro.codigo).toBe('nao_autenticado');

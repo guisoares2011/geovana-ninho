@@ -7,14 +7,14 @@ export function env(nome: string): string | undefined {
   return valor ? valor : undefined;
 }
 
-/** URL do projeto Supabase. Na Vercel, reaproveita a variável do front se a do servidor não existir. */
+/** URL do projeto Supabase. Só o servidor conhece (o front não fala com o Supabase). */
 export function supabaseUrl(): string | undefined {
-  return (env('SUPABASE_URL') ?? env('VITE_SUPABASE_URL'))?.replace(/\/+$/, '');
+  return env('SUPABASE_URL')?.replace(/\/+$/, '');
 }
 
-/** Chave anônima (publishable), usada só para validar o JWT no Supabase Auth. */
+/** Chave anônima (publishable) do Supabase Auth: login, sessão e validação de token. Privada, só no servidor. */
 export function supabaseAnonKey(): string | undefined {
-  return env('SUPABASE_ANON_KEY') ?? env('VITE_SUPABASE_ANON_KEY');
+  return env('SUPABASE_ANON_KEY');
 }
 
 /** Endereço público do Ninho, base dos links das coletas e do MCP. */

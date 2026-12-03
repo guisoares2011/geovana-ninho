@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { oauth } from '../../lib/auth.tsx';
+import { ErroApi, chamarApi } from '../../lib/api.ts';
 import { AVISO_CONSENTIMENTO, ERRO_CONSENTIMENTO, PEDIDO_EXPIRADO, hostDoCliente, textosConsentimento } from './textos.ts';
 
 type Detalhes = {
@@ -30,26 +30,21 @@ export default function Consentimento() {
     document.title = 'Permitir acesso · Ninho';
     if (!id) return;
     let ativo = true;
-    oauth
-      .obterDetalhes(id)
-      .then(({ data, error }) => {
+    chamarApi('autorizacaoOAuth', { params: { id } })
+      .then((pedido) => {
         if (!ativo) return;
-        if (error || !data) {
-          setEstado({ tipo: 'expirado' });
-          return;
-        }
         // Acesso já concedido antes: o Supabase devolve o destino direto.
-        if (data.redirect_url) {
+        if (pedido.redirecionar) {
           setEstado({ tipo: 'redirecionando' });
-          window.location.assign(data.redirect_url);
+          window.location.assign(pedido.redirecionar);
           return;
         }
-        setEstado({
-          tipo: 'pedido',
-          detalhes: { cliente: { nome: data.client?.name ?? null, uri: data.client?.uri ?? null }, email: data.user?.email ?? null },
-        });
+        setEstado({ tipo: 'pedido', detalhes: { cliente: pedido.cliente, email: pedido.email } });
       })
-      .catch(() => ativo && setEstado({ tipo: 'expirado' }));
+      .catch((e: unknown) => {
+        // Sem sessão, o provedor de login já leva para /entrar e volta para cá.
+        if (ativo && !(e instanceof ErroApi && e.codigo === 'nao_autenticado')) setEstado({ tipo: 'expirado' });
+      });
     return () => {
       ativo = false;
     };
@@ -59,14 +54,9 @@ export default function Consentimento() {
     setDecidindo(true);
     setErro(null);
     try {
-      const { data, error } = decisao === 'aprovar' ? await oauth.aprovar(id) : await oauth.recusar(id);
-      if (error || !data?.redirect_url) {
-        setErro(ERRO_CONSENTIMENTO);
-        setDecidindo(false);
-        return;
-      }
+      const { redirecionar } = await chamarApi('decidirOAuth', { params: { id }, corpo: { decisao } });
       setEstado({ tipo: 'redirecionando' });
-      window.location.assign(data.redirect_url);
+      window.location.assign(redirecionar);
     } catch {
       setErro(ERRO_CONSENTIMENTO);
       setDecidindo(false);

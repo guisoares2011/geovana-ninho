@@ -23,7 +23,8 @@ function clientIdDoJwt(token: string): string | null {
 }
 
 /**
- * Valida o JWT no Supabase Auth (sessão do painel ou token OAuth do MCP, como no Sabiá).
+ * Valida o `Authorization: Bearer` no Supabase Auth. Só o MCP usa (token OAuth do Claude, como no Sabiá);
+ * o painel usa o cookie de sessão (comum/sessao.ts).
  * Devolve null se faltar token ou ele não valer; lança erro interno se o Auth estiver fora.
  */
 export async function validarToken(cabecalho: string | null | undefined): Promise<Sessao | null> {
@@ -44,10 +45,4 @@ export async function validarToken(cabecalho: string | null | undefined): Promis
   }
   if (!data.user) return null;
   return { userId: data.user.id, email: data.user.email ?? null, clientId: clientIdDoJwt(token) };
-}
-
-export async function exigirSessao(cabecalho: string | null | undefined): Promise<Sessao> {
-  const sessao = await validarToken(cabecalho);
-  if (!sessao) throw new ErroNinho('nao_autenticado');
-  return sessao;
 }

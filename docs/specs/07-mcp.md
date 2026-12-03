@@ -11,7 +11,7 @@ Segue o padrão do MCP do Sabiá (decisão de 20/11/2026). Conectores do claude.
 - Metadata de recurso protegido (RFC 9728) em `https://ninho.geovanagrassmann.com.br/.well-known/oauth-protected-resource/api/mcp` (também respondido em `/api/mcp/.well-known/oauth-protected-resource`), apontando `https://<projeto>.supabase.co/auth/v1`.
 - Sem token ou com token inválido: `401` com `WWW-Authenticate: Bearer resource_metadata="<URL do metadata>"`.
 - Com token: a função valida o JWT com `auth.getUser` e usa o `user.id` como `p_owner` nas funções SQL. Nunca age além da dona do token.
-- Tela `/oauth/consent` no app (exige sessão): mostra o cliente (ex.: "Claude") e o site dele, explica que o acesso é somente leitura e agregado, avisa "Só permita se você acabou de clicar em Conectar no Claude." e chama `auth.oauth.approveAuthorization` / `denyAuthorization`.
+- Tela `/oauth/consent` no app (exige sessão): mostra o cliente (ex.: "Claude") e o site dele, explica que o acesso é somente leitura e agregado, avisa "Só permita se você acabou de clicar em Conectar no Claude." e chama o backend (`/api/oauth/autorizacoes/:id`, spec 03), que usa `auth.oauth.getAuthorizationDetails`, `approveAuthorization` e `denyAuthorization` com a sessão do cookie. O front não fala com o Supabase.
 - Revogar: remover o conector no Claude, ou remover o cliente OAuth em Authentication › OAuth Server no painel do Supabase (e "Revoke sessions" da usuária, se preciso).
 - Implementação: SDK oficial `@modelcontextprotocol/sdk` (`WebStandardStreamableHTTPServerTransport`) sobre Hono, em Node.
 - Auditoria: ator `mcp:<client_id do token>`.

@@ -33,6 +33,7 @@ import {
 import { FormularioPublico, RespostaEnviada, RespostaEnvio } from './publico.js';
 import { PanoramaEmpresa, PanoramaPrograma, PedidoRelatorio, ResultadosAcao, ResultadosInicio } from './resultados.js';
 import { Configuracoes, ConfiguracoesSalvar } from './configuracoes.js';
+import { AutorizacaoOAuth, DecisaoOAuth, DecisaoOAuthFeita, Entrar, LinkEnviado, PedirLink, SessaoAtual } from './sessao.js';
 
 type Metodo = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -46,8 +47,15 @@ export type Rota = {
 
 const rota = <R extends Rota>(r: R) => r;
 
-/** Rotas da Edge Function `api` (spec 03). */
+/** Rotas do backend em `/api` (spec 03). As de sessão e OAuth não exigem login; as demais exigem o cookie de sessão. */
 export const ROTAS_API = {
+  sessao: rota({ metodo: 'GET', caminho: '/sessao', resposta: SessaoAtual }),
+  entrar: rota({ metodo: 'POST', caminho: '/sessao/entrar', corpo: Entrar, resposta: SessaoAtual }),
+  pedirLink: rota({ metodo: 'POST', caminho: '/sessao/link', corpo: PedirLink, resposta: LinkEnviado }),
+  sair: rota({ metodo: 'POST', caminho: '/sessao/sair', resposta: null }),
+  autorizacaoOAuth: rota({ metodo: 'GET', caminho: '/oauth/autorizacoes/:id', resposta: AutorizacaoOAuth }),
+  decidirOAuth: rota({ metodo: 'POST', caminho: '/oauth/autorizacoes/:id/decisao', corpo: DecisaoOAuth, resposta: DecisaoOAuthFeita }),
+
   listarEmpresas: rota({ metodo: 'GET', caminho: '/empresas', resposta: pagina(EmpresaResumo) }),
   criarEmpresa: rota({ metodo: 'POST', caminho: '/empresas', corpo: EmpresaCriar, resposta: Empresa }),
   obterEmpresa: rota({ metodo: 'GET', caminho: '/empresas/:id', resposta: EmpresaDetalhe }),
@@ -92,7 +100,7 @@ export const ROTAS_API = {
   salvarConfiguracoes: rota({ metodo: 'PUT', caminho: '/configuracoes', corpo: ConfiguracoesSalvar, resposta: Configuracoes }),
 } as const;
 
-/** Rotas da Edge Function `public-api`. */
+/** Rotas do formulário público em `/api/publico`. */
 export const ROTAS_PUBLICAS = {
   obterFormulario: rota({ metodo: 'GET', caminho: '/c/:token', resposta: FormularioPublico }),
   enviarResposta: rota({ metodo: 'POST', caminho: '/c/:token/respostas', corpo: RespostaEnvio, resposta: RespostaEnviada }),

@@ -1,6 +1,6 @@
 # 03 · API
 
-O backend (Vercel Function, código em `packages/server`) atende o front no mesmo domínio: o painel em `/api`, com JWT da Geovana, e o formulário em `/api/publico`, sem login. O MCP fica em `/api/mcp` (spec 07). Os schemas abaixo são resumos; a fonte de verdade é `packages/shared`.
+O backend (Vercel Function, código em `packages/server`) atende o front no mesmo domínio: o painel em `/api`, com o cookie de sessão da Geovana, e o formulário em `/api/publico`, sem login. O MCP fica em `/api/mcp` (spec 07). Os schemas abaixo são resumos; a fonte de verdade é `packages/shared`.
 
 ## Convenções
 
@@ -16,17 +16,34 @@ O backend (Vercel Function, código em `packages/server`) atende o front no mesm
 | HTTP | `codigo` | Quando |
 | --- | --- | --- |
 | 400 | `entrada_invalida` | Falha de validação (com `campos` no erro) |
-| 401 | `nao_autenticado` | Sem JWT ou JWT inválido |
-| 403 | `sem_permissao` | Alvo de outro dono |
+| 401 | `nao_autenticado` | Sem sessão, sessão inválida ou e-mail e senha que não conferem |
+| 403 | `sem_permissao` | Alvo de outro dono, ou pedido que muda algo vindo de outra origem (CSRF) |
 | 404 | `nao_encontrado` / `coleta_inexistente` | |
 | 409 | `conflito` | Ex.: métrica travada, versão publicada |
 | 410 | `coleta_fechada` / `coleta_agendada` | Fora da janela |
 | 429 | `muitas_requisicoes` | Limite de envios |
 | 500 | `erro_interno` | Sem detalhe do banco |
 
+## Sessão e consentimento OAuth
+
+Login no backend, como no Sabiá (decisão de 03/12/2026). A sessão do Supabase Auth fica em cookies httpOnly, `SameSite=Lax` e `Secure` em https, gravados pelo backend (`@supabase/ssr`). Respostas com `Cache-Control: no-store`.
+
+| Método e rota | Corpo / parâmetros | Resposta |
+| --- | --- | --- |
+| `GET /sessao` | | `{ usuaria: { id, email, nome } \| null }` (renova o token vencido) |
+| `POST /sessao/entrar` | email, senha | `{ usuaria }` e os cookies; senha errada → `401` "E-mail ou senha não conferem." |
+| `POST /sessao/link` | email, proximo? (caminho interno) | `{ enviado: true }`, mesmo para e-mail sem conta (não revela quem tem acesso). Link mágico com PKCE: precisa ser aberto no mesmo navegador |
+| `GET /sessao/confirmar` | `code` ou `token_hash` + `type`, `next` | Destino do link do e-mail: grava a sessão e redireciona (`303`) para `next`; link vencido ou já usado → `/entrar?erro=link` |
+| `POST /sessao/sair` | | `204`; encerra só esta sessão (`scope: local`), sem derrubar o Sabiá nem o conector do Claude |
+| `GET /oauth/autorizacoes/:id` | | `{ cliente: { nome, uri }, email, redirecionar }`; `redirecionar` vem preenchido quando o acesso já foi concedido. Pedido vencido → `404` |
+| `POST /oauth/autorizacoes/:id/decisao` | decisao: `aprovar` \| `recusar` | `{ redirecionar }` (volta ao Claude); falha → `409` |
+
+- `/oauth/...` exige sessão.
+- Todo `POST`, `PUT`, `PATCH` e `DELETE` em `/api` (sessão e painel) exige o cabeçalho `Origin` igual à origem do Ninho; sem ele ou com outra origem, `403 sem_permissao`.
+
 ## `api` (painel)
 
-Todas exigem `Authorization: Bearer <jwt>`.
+Todas exigem o cookie de sessão. `Authorization: Bearer` não vale no painel (é só do MCP).
 
 ### Empresas e programas
 

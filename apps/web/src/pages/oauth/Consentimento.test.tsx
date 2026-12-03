@@ -3,22 +3,26 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const oauth = vi.hoisted(() => ({
-  obterDetalhes: vi.fn(),
-  aprovar: vi.fn(),
-  recusar: vi.fn(),
-}));
-vi.mock('../../lib/auth.tsx', () => ({ oauth }));
+const chamarApi = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/api.ts', async (original) => ({ ...(await original<typeof import('../../lib/api.ts')>()), chamarApi }));
 
+import { ErroApi } from '../../lib/api.ts';
 import Consentimento from './Consentimento.tsx';
 import { hostDoCliente } from './textos.ts';
 
-const detalhes = {
-  authorization_id: 'auth-1',
-  client: { id: 'c1', name: 'Claude', uri: 'https://claude.ai/conectores', logo_uri: '' },
-  user: { id: 'u1', email: 'geovana@exemplo.com.br' },
-  scope: 'openid',
+const pedido = {
+  cliente: { nome: 'Claude', uri: 'https://claude.ai/conectores' },
+  email: 'geovana@exemplo.com.br',
+  redirecionar: null,
 };
+
+/** Simula o backend: GET do pedido e POST da decisão. */
+function backend(opcoes: { pedido?: unknown; decisao?: unknown }) {
+  chamarApi.mockImplementation((nome: string) => {
+    const r = nome === 'autorizacaoOAuth' ? opcoes.pedido : opcoes.decisao;
+    return r instanceof Error ? Promise.reject(r) : Promise.resolve(r);
+  });
+}
 
 function montar(busca = '?authorization_id=auth-1') {
   return render(
@@ -40,8 +44,7 @@ describe('consentimento OAuth', () => {
   });
 
   it('mostra o pedido e, ao permitir, redireciona para o redirect_url', async () => {
-    oauth.obterDetalhes.mockResolvedValue({ data: detalhes, error: null });
-    oauth.aprovar.mockResolvedValue({ data: { redirect_url: 'https://claude.ai/api/mcp/auth_callback?code=abc' }, error: null });
+    backend({ pedido, decisao: { redirecionar: 'https://claude.ai/api/mcp/auth_callback?code=abc' } });
     montar();
 
     expect(await screen.findByRole('heading', { name: 'Permitir que Claude acesse o Ninho?' })).toBeInTheDocument();
@@ -50,28 +53,26 @@ describe('consentimento OAuth', () => {
     expect(screen.getByText('Conta: geovana@exemplo.com.br')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Permitir' }));
-    expect(oauth.aprovar).toHaveBeenCalledWith('auth-1');
+    expect(chamarApi).toHaveBeenCalledWith('decidirOAuth', { params: { id: 'auth-1' }, corpo: { decisao: 'aprovar' } });
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://claude.ai/api/mcp/auth_callback?code=abc'));
   });
 
   it('recusar também volta ao Claude', async () => {
-    oauth.obterDetalhes.mockResolvedValue({ data: detalhes, error: null });
-    oauth.recusar.mockResolvedValue({ data: { redirect_url: 'https://claude.ai/cb?error=access_denied' }, error: null });
+    backend({ pedido, decisao: { redirecionar: 'https://claude.ai/cb?error=access_denied' } });
     montar();
     await userEvent.click(await screen.findByRole('button', { name: 'Recusar' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://claude.ai/cb?error=access_denied'));
   });
 
   it('com acesso já concedido, redireciona direto', async () => {
-    oauth.obterDetalhes.mockResolvedValue({ data: { ...detalhes, redirect_url: 'https://claude.ai/cb?code=x' }, error: null });
+    backend({ pedido: { ...pedido, redirecionar: 'https://claude.ai/cb?code=x' } });
     montar();
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://claude.ai/cb?code=x'));
     expect(screen.queryByRole('button', { name: 'Permitir' })).not.toBeInTheDocument();
   });
 
   it('erro ao permitir mostra mensagem e não redireciona', async () => {
-    oauth.obterDetalhes.mockResolvedValue({ data: detalhes, error: null });
-    oauth.aprovar.mockResolvedValue({ data: null, error: { code: 'x' } });
+    backend({ pedido, decisao: new ErroApi('conflito', 409, 'Não deu para concluir agora. Tente de novo em instantes.') });
     montar();
     await userEvent.click(await screen.findByRole('button', { name: 'Permitir' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Não deu para concluir agora. Tente de novo em instantes.');
@@ -79,15 +80,15 @@ describe('consentimento OAuth', () => {
   });
 
   it('pedido inválido ou expirado', async () => {
-    oauth.obterDetalhes.mockResolvedValue({ data: null, error: { code: 'not_found' } });
+    backend({ pedido: new ErroApi('nao_encontrado', 404, 'Esse pedido expirou. Volte ao Claude e tente conectar de novo.') });
     montar();
     expect(await screen.findByText('Esse pedido expirou. Volte ao Claude e tente conectar de novo.')).toBeInTheDocument();
   });
 
-  it('sem authorization_id não chama o Supabase', () => {
+  it('sem authorization_id não chama o backend', () => {
     montar('');
     expect(screen.getByRole('heading', { name: 'Pedido não encontrado' })).toBeInTheDocument();
-    expect(oauth.obterDetalhes).not.toHaveBeenCalled();
+    expect(chamarApi).not.toHaveBeenCalled();
   });
 
   it('host só para http(s)', () => {
