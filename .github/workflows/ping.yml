@@ -1,0 +1,17 @@
+name: Ping a cada 3 dias
+
+# Projeto gratuito do Supabase pausa após 7 dias sem uso e os links das coletas param (spec 09).
+# A rota de saúde faz um `select 1` no banco pela Vercel Function, o que conta como uso.
+on:
+  schedule:
+    - cron: '17 11 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: GET /api/publico/saude
+        env:
+          NINHO_URL: ${{ vars.NINHO_URL || 'https://ninho.geovanagrassmann.com.br' }}
+        run: curl --fail --silent --show-error --max-time 30 "$NINHO_URL/api/publico/saude"
