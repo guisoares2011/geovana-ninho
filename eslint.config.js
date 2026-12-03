@@ -17,6 +17,11 @@ export default tseslint.config(
     },
   },
   {
+    // Scripts de operação (scripts/migrar.mjs) rodam em Node.
+    files: ['scripts/**/*.mjs'],
+    languageOptions: { globals: globals.node },
+  },
+  {
     // Regra 1 do CLAUDE.md: o front não acessa tabelas nem funções do banco.
     files: ['apps/web/src/**/*.{ts,tsx}'],
     rules: {

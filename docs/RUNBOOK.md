@@ -31,13 +31,19 @@ npm run dev                                            # http://localhost:5173 (
 
 ## 2. Publicar o banco
 
-No projeto Supabase do Sabiá:
+O banco é o do projeto Supabase do Sabiá. **Não use `supabase db push` no Ninho.** O histórico de migrações da CLI é um só por projeto e já tem as migrações do Sabiá (`0001`, `0002`); cada repositório acusaria as versões do outro ("Remote migration versions not found in local migrations directory"). **Também não rode `supabase migration repair`**, que apagaria o histórico do Sabiá. As migrações do Ninho são aplicadas pelo `npm run db:migrar`, que anota o que já rodou em `ninho_migracoes.aplicadas` e não toca no histórico do Sabiá (decisão de 03/12/2026).
+
+Pegue a connection string do usuário `postgres` em Supabase › Connect (Direct connection, ou Session pooler, porta 5432) e rode na raiz do repositório:
 
 ```bash
-supabase link --project-ref <ref do projeto do Sabiá>
-supabase db push                                   # aplica as migrações; não aplica seeds
-psql "<connection string do postgres>" -f supabase/seed.sql   # uma vez: catálogo de métricas e modelos (idempotente)
+export NINHO_MIGRAR_DB_URL='postgresql://postgres.<ref>:<senha do banco>@aws-0-sa-east-1.pooler.supabase.com:5432/postgres'
+npm run db:migrar                      # só lista o que falta; não altera nada
+npm run db:migrar -- --aplicar --seed  # primeira vez: aplica as migrações e o catálogo de métricas e modelos
 ```
+
+- Cada migração roda numa transação, junto com o registro dela. Se uma falhar, ela é desfeita, o script para e as anteriores continuam aplicadas. Corrija e rode de novo.
+- O script trava contra duas execuções ao mesmo tempo e avisa se um arquivo já aplicado foi editado (não edite: crie uma migração nova).
+- `--seed` roda só o `supabase/seed.sql`, que pode ser repetido sem duplicar nada.
 
 Depois, a senha do papel do backend (uma vez; troque quando precisar girar a credencial). Gere a senha com `openssl rand -hex 32` e rode no SQL Editor:
 
@@ -45,11 +51,15 @@ Depois, a senha do papel do backend (uma vez; troque quando precisar girar a cre
 alter role ninho_api with login password '<senha gerada>';
 ```
 
-- **Nunca** rode `seed.dev.sql` em produção (ele põe a senha de desenvolvimento no `ninho_api`).
+- **Nunca** rode `seed.dev.sql` em produção (ele põe a senha de desenvolvimento no `ninho_api`). O script não roda esse arquivo.
 - Settings › API › Exposed schemas continua **sem** `ninho`. O backend fala com o banco pela connection string do `ninho_api`.
-- Database › Extensions: ligue `pg_cron` se ainda não estiver ligado, e rode de novo a migração de retenção (`supabase db push` não repete a migração; se o job não existir, rode o bloco `cron.schedule` do arquivo `20261120001800_retencao.sql`).
+- Database › Extensions: confira que o `pg_cron` está ligado e que existe o job `ninho-retencao` (`select jobname from cron.job`). A migração de retenção tenta ligar a extensão e criar o job; se não conseguir, ela só avisa. Nesse caso, ligue o `pg_cron` e rode o bloco `cron.schedule` do arquivo `20261120001800_retencao.sql` no SQL Editor.
 - A conta da Geovana é criada em Authentication › Users (cadastro público fechado).
 - Se o projeto tiver Edge Functions `api`, `public-api` ou `ninho-mcp` de um deploy antigo do Ninho, apague-as em Edge Functions (o Ninho não usa mais Edge Functions).
+
+### Próximas mudanças de banco
+
+Quando houver migração nova em `supabase/migrations`, rode `npm run db:migrar` para conferir o que vai entrar e depois `npm run db:migrar -- --aplicar`. Faça isso **antes** do deploy na Vercel que depende dela. A senha do `ninho_api` e o seed não se repetem.
 
 ## 3. Publicar front e backend (Vercel)
 

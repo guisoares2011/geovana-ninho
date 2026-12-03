@@ -13,13 +13,15 @@
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "test:db": "supabase test db"
+    "test:db": "supabase test db",
+    "db:migrar": "node scripts/migrar.mjs"
   },
   "devDependencies": {
     "@eslint/js": "9.17.0",
     "eslint": "9.17.0",
     "eslint-plugin-react-hooks": "5.1.0",
     "globals": "15.14.0",
+    "postgres": "3.4.5",
     "typescript": "5.7.3",
     "typescript-eslint": "8.19.1"
   },

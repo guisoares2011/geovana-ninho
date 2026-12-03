@@ -45,6 +45,8 @@ ninho/
 │       ├── src/publico/         # formulário público (sem login)
 │       ├── src/mcp/             # servidor MCP (token OAuth)
 │       └── src/local.ts         # servidor local (`npm run dev:api`)
+├── scripts/
+│   └── migrar.mjs               # aplica as migrações em produção (sem `supabase db push`, ver RUNBOOK §2)
 ├── supabase/
 │   ├── migrations/              # SQL versionado
 │   ├── tests/                   # pgTAP
